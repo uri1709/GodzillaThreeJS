@@ -1,0 +1,1533 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>GODZILLA — Atomic Defense</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #05050a; }
+  body { font-family: "Segoe UI", Roboto, Arial, sans-serif; color: #e8f2ff; user-select: none; cursor: crosshair; }
+  #game { display: block; width: 100vw; height: 100vh; }
+
+  #hud { position: fixed; top: 16px; left: 16px; width: 300px; pointer-events: none; text-shadow: 0 0 8px rgba(0, 200, 255, .6); }
+  .panel {
+    background: linear-gradient(180deg, rgba(10,18,32,.74), rgba(6,10,20,.74));
+    border: 1px solid rgba(80,180,255,.35); border-radius: 10px; padding: 10px 12px; margin-bottom: 10px;
+    box-shadow: 0 0 18px rgba(0,120,255,.25), inset 0 0 18px rgba(0,80,160,.15); backdrop-filter: blur(4px);
+  }
+  .row { display: flex; align-items: center; justify-content: space-between; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; opacity: .85; }
+  .bar { position: relative; height: 14px; border-radius: 7px; margin-top: 6px; background: rgba(0,0,0,.55); overflow: hidden; border: 1px solid rgba(255,255,255,.12); }
+  .bar > i { position: absolute; inset: 0; width: 100%; display: block; transition: width .08s linear; }
+  #hpFill { background: linear-gradient(90deg, #ff3b3b, #ff8a5c, #ffd166); box-shadow: 0 0 12px #ff5a3c; }
+  #energyFill { background: linear-gradient(90deg, #1e6bff, #35d6ff, #a8f0ff); box-shadow: 0 0 12px #35d6ff; }
+
+  #stats { position: fixed; top: 16px; right: 16px; pointer-events: none; text-align: right; }
+  #stats .panel { min-width: 200px; }
+  #stats .big { font-size: 26px; font-weight: 700; color: #7fe9ff; text-shadow: 0 0 14px #35d6ff; }
+  .k { font-size: 11px; letter-spacing: .1em; text-transform: uppercase; opacity: .7; }
+  .v { font-size: 20px; font-weight: 600; }
+  .rowstat { display: flex; justify-content: space-between; gap: 18px; align-items: baseline; }
+
+  #hint {
+    position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); pointer-events: none; font-size: 15px; letter-spacing: .03em;
+    background: rgba(6,10,20,.78); border: 1px solid rgba(80,180,255,.35); border-radius: 999px; padding: 10px 22px; white-space: nowrap;
+    box-shadow: 0 0 18px rgba(0,120,255,.25);
+  }
+  #hint b { color: #7fe9ff; }
+  #hint .sep { opacity: .4; margin: 0 10px; }
+
+  #overlay { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; background: radial-gradient(circle at 50% 40%, rgba(40,0,0,.55), rgba(2,2,6,.92)); z-index: 10; }
+  #overlay.show { display: flex; }
+  #overlay .card {
+    text-align: center; padding: 40px 60px; border-radius: 18px; background: linear-gradient(180deg, rgba(20,8,10,.92), rgba(8,6,14,.92));
+    border: 1px solid rgba(255,90,60,.5); box-shadow: 0 0 60px rgba(255,60,30,.35), inset 0 0 40px rgba(120,0,0,.25);
+  }
+  #overlay h1 { font-size: 54px; letter-spacing: .12em; color: #ff5a3c; text-shadow: 0 0 30px #ff2a00; margin-bottom: 6px; }
+  #overlay p { opacity: .85; margin-bottom: 24px; font-size: 15px; }
+  #restart {
+    pointer-events: auto; cursor: pointer; font: inherit; font-size: 16px; letter-spacing: .1em; padding: 14px 34px; border-radius: 10px;
+    color: #04121f; font-weight: 700; text-transform: uppercase; border: none; background: linear-gradient(180deg, #7fe9ff, #35d6ff);
+    box-shadow: 0 0 24px #35d6ff, inset 0 -3px 0 rgba(0,0,0,.25); transition: transform .08s ease, box-shadow .15s ease;
+  }
+  #restart:hover { transform: translateY(-1px); box-shadow: 0 0 34px #7fe9ff, inset 0 -3px 0 rgba(0,0,0,.25); }
+  #restart:active { transform: translateY(1px); }
+
+  #damageFlash { position: fixed; inset: 0; pointer-events: none; opacity: 0; z-index: 5; background: radial-gradient(circle, rgba(255,0,0,0) 42%, rgba(255,0,0,.55) 100%); transition: opacity .12s ease; }
+
+  #tailBtn {
+    position: fixed; bottom: 22px; right: 24px; z-index: 6; pointer-events: none;
+    padding: 12px 18px; border-radius: 12px; font-size: 14px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase;
+    border: 1px solid rgba(120,180,255,.4); background: rgba(8,14,26,.72); color: #6b7d92;
+    box-shadow: inset 0 0 16px rgba(0,40,90,.4); transition: all .15s ease;
+  }
+  #tailBtn .key { display: inline-block; margin-right: 8px; padding: 2px 9px; border-radius: 6px; background: rgba(255,255,255,.12); }
+  #tailBtn.ready { color: #04121f; background: linear-gradient(180deg, #9ef0a0, #35d67a); border-color: #9ef0a0; box-shadow: 0 0 24px #35d67a; }
+  #tailBtn.ready .key { background: rgba(0,0,0,.22); }
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<div id="damageFlash"></div>
+
+<div id="hud">
+  <div class="panel">
+    <div class="row"><span>Годзилла — Здоровье</span><span id="hpText">100 / 100</span></div>
+    <div class="bar"><i id="hpFill"></i></div>
+    <div class="row" style="margin-top:10px"><span>Атомное дыхание</span><span id="energyText">100%</span></div>
+    <div class="bar"><i id="energyFill"></i></div>
+  </div>
+</div>
+
+<div id="stats">
+  <div class="panel">
+    <div class="k">Волна</div>
+    <div class="big" id="waveNum">1</div>
+    <div class="rowstat" style="margin-top:8px"><span class="k">Танков</span><span class="v" id="tankKills">0</span></div>
+    <div class="rowstat"><span class="k">Вертолётов</span><span class="v" id="heliKills">0</span></div>
+    <div class="rowstat"><span class="k">Врагов на карте</span><span class="v" id="enemyLeft">0</span></div>
+  </div>
+</div>
+
+<div id="hint">
+  <b>WASD</b> / <b>стрелки</b> — идти <span class="sep">|</span> <b>Мышь</b> — прицел <span class="sep">|</span> <b>ЛКМ</b> — огонь <span class="sep">|</span> <b>Shift + ЛКМ</b> или <b>Пробел</b> — удар хвостом
+</div>
+
+<div id="tailBtn" class="ready"><span class="key">Shift+ЛКМ</span>Удар хвостом</div>
+
+<div id="overlay">
+  <div class="card">
+    <h1>ГОРОД ПАЛ</h1>
+    <p>Вы продержались до волны <span id="finalWave">1</span>. Уничтожено техники: <span id="finalKills">0</span>.</p>
+    <button id="restart">Начать заново</button>
+  </div>
+</div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"
+  }
+}
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+
+/* =====================================================================
+   КОНСТАНТЫ
+   ===================================================================== */
+const CITY = 40;               // половина стороны города — компактная арена
+const CELL = 20;               // размер квартала
+const GRID = 4;                // кварталов по каждой оси (2*CITY/CELL)
+const ROAD = 8;                // ширина дороги
+const GROUND_SIZE = 220;
+const AIR_Y = 17;              // высота полёта вертолётов (уровень головы)
+const TANK_AIM_Y = 5;          // танки целятся в низ корпуса
+const G_RADIUS = 4;            // радиус коллизии Годзиллы
+const G_SPEED = 20;
+const STOMP_RADIUS = 5.5;      // радиус растаптывания танков
+const MAX_RANGE_LOW = 55;
+const MAX_RANGE_HIGH = 160;
+const BREATH_DPS = 85;
+const TANK_BREATH_MULT = 0.12;  // дыхание едва берёт броню танков (основной урон — хвост)
+const ENERGY_DRAIN = 30;
+const ENERGY_REGEN = 30;
+
+/* =====================================================================
+   РЕНДЕР / СЦЕНА / КАМЕРА
+   ===================================================================== */
+const canvas = document.getElementById('game');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.15;
+
+const scene = new THREE.Scene();
+scene.fog = new THREE.FogExp2(0x141021, 0.0045);
+
+const camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 1, 3000);
+
+/* ---------- Небо ---------- */
+const sky = new THREE.Mesh(
+  new THREE.SphereGeometry(1400, 32, 16),
+  new THREE.ShaderMaterial({
+    side: THREE.BackSide, fog: false, depthWrite: false,
+    uniforms: {
+      topColor: { value: new THREE.Color(0x08101f) },
+      midColor: { value: new THREE.Color(0x3a1c46) },
+      bottomColor: { value: new THREE.Color(0xd15a2a) }
+    },
+    vertexShader: `
+      varying vec3 vWorld;
+      void main(){ vec4 wp = modelMatrix * vec4(position, 1.0); vWorld = wp.xyz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+    fragmentShader: `
+      uniform vec3 topColor; uniform vec3 midColor; uniform vec3 bottomColor; varying vec3 vWorld;
+      void main(){
+        float h = normalize(vWorld).y; vec3 col;
+        if (h > 0.0) col = mix(midColor, topColor, pow(clamp(h, 0.0, 1.0), 0.55));
+        else col = mix(midColor, bottomColor, pow(clamp(-h * 3.0, 0.0, 1.0), 0.8));
+        gl_FragColor = vec4(col, 1.0);
+      }`
+  })
+);
+scene.add(sky);
+
+const stars = (function makeStars() {
+  const n = 1000, pos = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) {
+    const v = new THREE.Vector3().randomDirection().multiplyScalar(900);
+    if (v.y < 0) v.y = -v.y * 0.25;
+    pos.set([v.x, v.y, v.z], i * 3);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  const pts = new THREE.Points(g, new THREE.PointsMaterial({ color: 0xcfe6ff, size: 2.2, sizeAttenuation: false, fog: false, transparent: true, opacity: 0.85 }));
+  scene.add(pts);
+  return pts;
+})();
+
+const moon = new THREE.Mesh(new THREE.SphereGeometry(38, 32, 24), new THREE.MeshBasicMaterial({ color: 0xffe9c4, fog: false }));
+moon.position.set(420, 380, -620);
+scene.add(moon);
+
+/* ---------- Свет ---------- */
+const hemi = new THREE.HemisphereLight(0x35496b, 0x120a1e, 0.8);
+scene.add(hemi);
+const ambient = new THREE.AmbientLight(0x223046, 0.5);
+scene.add(ambient);
+
+const sun = new THREE.DirectionalLight(0xffa05a, 1.3);
+sun.position.set(90, 160, 60);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.camera.near = 10;
+sun.shadow.camera.far = 500;
+sun.shadow.camera.left = -110;
+sun.shadow.camera.right = 110;
+sun.shadow.camera.top = 110;
+sun.shadow.camera.bottom = -110;
+sun.shadow.bias = -0.0006;
+scene.add(sun);
+scene.add(sun.target);
+
+const rimLight = new THREE.DirectionalLight(0x3f6bff, 0.5);
+rimLight.position.set(-120, 90, -140);
+scene.add(rimLight);
+
+/* ---------- Темы уровней ---------- */
+const skyUniforms = sky.material.uniforms;
+const THEMES = {
+  day: {
+    top: 0x2f7fd6, mid: 0x8fc4f0, bottom: 0xdff0ff,
+    fog: 0xbcd6ea, fogDensity: 0.0032,
+    sunColor: 0xfff2d0, sunIntensity: 2.0,
+    hemiSky: 0xbfe0ff, hemiGround: 0x6b7a55, hemiIntensity: 1.0,
+    ambient: 0xffffff, ambientIntensity: 0.55,
+    rim: 0xbfe0ff, rimIntensity: 0.25,
+    stars: false, moon: false,
+    windowGlow: 0.12, blink: 0,
+    exposure: 1.0
+  },
+  night: {
+    top: 0x08101f, mid: 0x3a1c46, bottom: 0xd15a2a,
+    fog: 0x141021, fogDensity: 0.0045,
+    sunColor: 0xffa05a, sunIntensity: 1.3,
+    hemiSky: 0x35496b, hemiGround: 0x120a1e, hemiIntensity: 0.8,
+    ambient: 0x223046, ambientIntensity: 0.5,
+    rim: 0x3f6bff, rimIntensity: 0.5,
+    stars: true, moon: true,
+    windowGlow: 0.9, blink: 2,
+    exposure: 1.15
+  }
+};
+function setTheme(name) {
+  const t = THEMES[name] || THEMES.night;
+  skyUniforms.topColor.value.set(t.top);
+  skyUniforms.midColor.value.set(t.mid);
+  skyUniforms.bottomColor.value.set(t.bottom);
+  scene.fog.color.set(t.fog);
+  scene.fog.density = t.fogDensity;
+  sun.color.set(t.sunColor);
+  sun.intensity = t.sunIntensity;
+  hemi.color.set(t.hemiSky);
+  hemi.groundColor.set(t.hemiGround);
+  hemi.intensity = t.hemiIntensity;
+  ambient.color.set(t.ambient);
+  ambient.intensity = t.ambientIntensity;
+  rimLight.color.set(t.rim);
+  rimLight.intensity = t.rimIntensity;
+  stars.visible = t.stars;
+  moon.visible = t.moon;
+  for (const b of buildingMats) b.mat.emissiveIntensity = b.baseEmissive * t.windowGlow;
+  blinkMat.emissiveIntensity = t.blink;
+  renderer.toneMappingExposure = t.exposure;
+}
+
+/* =====================================================================
+   УТИЛИТЫ
+   ===================================================================== */
+const rand = (a, b) => a + Math.random() * (b - a);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const lerp = (a, b, t) => a + (b - a) * t;
+const TAU = Math.PI * 2;
+function angleLerp(a, b, t) {
+  let d = ((b - a + Math.PI) % TAU) - Math.PI;
+  if (d < -Math.PI) d += TAU;
+  return a + d * t;
+}
+
+/* =====================================================================
+   ГОРОД
+   ===================================================================== */
+const buildings = [];
+const buildingMeshes = [];
+const buildingGeo = new THREE.BoxGeometry(1, 1, 1);
+
+function makeWindowTexture() {
+  const c = document.createElement('canvas');
+  c.width = 64; c.height = 128;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#07090f'; ctx.fillRect(0, 0, 64, 128);
+  const cols = 8, rows = 16, cw = 64 / cols, ch = 128 / rows;
+  for (let y = 0; y < rows; y++) {
+    for (let x = 0; x < cols; x++) {
+      if (Math.random() < 0.5) {
+        const hue = [45, 52, 200, 30, 190][Math.floor(Math.random() * 5)];
+        ctx.fillStyle = `hsl(${hue}, 92%, ${52 + Math.random() * 32}%)`;
+      } else {
+        ctx.fillStyle = `rgba(18,26,40,${0.35 + Math.random() * 0.35})`;
+      }
+      ctx.fillRect(x * cw + 1, y * ch + 1, cw - 2, ch - 2);
+    }
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  return t;
+}
+const windowTextures = [makeWindowTexture(), makeWindowTexture(), makeWindowTexture(), makeWindowTexture()];
+
+function makeGroundTexture() {
+  const S = 2048;
+  const c = document.createElement('canvas'); c.width = c.height = S;
+  const ctx = c.getContext('2d');
+  const scale = S / GROUND_SIZE;
+  const P = w => (w + GROUND_SIZE / 2) * scale;
+  const L = w => w * scale;
+
+  ctx.fillStyle = '#0d0d13'; ctx.fillRect(0, 0, S, S);
+  for (let i = 0; i < GRID; i++) {
+    for (let j = 0; j < GRID; j++) {
+      const bx = -CITY + CELL / 2 + i * CELL;
+      const bz = -CITY + CELL / 2 + j * CELL;
+      const half = (CELL - ROAD) / 2;
+      ctx.fillStyle = '#191921';
+      ctx.fillRect(P(bx - half), P(bz - half), L(CELL - ROAD), L(CELL - ROAD));
+    }
+  }
+  ctx.fillStyle = '#262630';
+  for (let k = 0; k <= GRID; k++) {
+    const g = -CITY + k * CELL;
+    ctx.fillRect(P(g - ROAD / 2), P(-CITY - ROAD / 2), L(ROAD), L(2 * CITY + ROAD));
+    ctx.fillRect(P(-CITY - ROAD / 2), P(g - ROAD / 2), L(2 * CITY + ROAD), L(ROAD));
+  }
+  ctx.fillStyle = '#d8b53a';
+  const dash = 5 * scale, gap = 5 * scale, lw = 1.2 * scale;
+  for (let k = 0; k <= GRID; k++) {
+    const g = -CITY + k * CELL;
+    for (let p = -CITY; p < CITY; p += dash + gap) {
+      ctx.fillRect(P(g) - lw / 2, P(p), lw, dash);
+      ctx.fillRect(P(p), P(g) - lw / 2, dash, lw);
+    }
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 8;
+  return t;
+}
+
+const ground = new THREE.Mesh(
+  new THREE.PlaneGeometry(GROUND_SIZE, GROUND_SIZE),
+  new THREE.MeshStandardMaterial({ map: makeGroundTexture(), roughness: 0.95, metalness: 0.05, color: 0xb8c0cc })
+);
+ground.rotation.x = -Math.PI / 2;
+ground.receiveShadow = true;
+scene.add(ground);
+
+const roofMat = new THREE.MeshStandardMaterial({ color: 0x2a2f3a, roughness: 0.9, metalness: 0.3 });
+const antennaMat = new THREE.MeshStandardMaterial({ color: 0x555a66, roughness: 0.6, metalness: 0.7 });
+const blinkMat = new THREE.MeshStandardMaterial({ color: 0xff2222, emissive: 0xff2222, emissiveIntensity: 2 });
+const buildingMats = [];
+
+function addBuilding(cx, cz, w, d, h, tall) {
+  const tex = windowTextures[Math.floor(Math.random() * windowTextures.length)].clone();
+  tex.needsUpdate = true;
+  tex.repeat.set(Math.max(2, Math.round(w / 3)), Math.max(2, Math.round(h / 3)));
+
+  const tint = new THREE.Color().setHSL(rand(0.55, 0.68), rand(0.05, 0.2), rand(0.42, 0.64));
+  const mat = new THREE.MeshStandardMaterial({
+    map: tex, emissiveMap: tex, emissive: 0xffffff, emissiveIntensity: tall ? 0.95 : 0.75,
+    color: tint, roughness: 0.72, metalness: 0.28
+  });
+
+  const mesh = new THREE.Mesh(buildingGeo, mat);
+  mesh.scale.set(w, h, d);
+  mesh.position.set(cx, h / 2, cz);
+  mesh.castShadow = true; mesh.receiveShadow = true;
+  scene.add(mesh);
+  buildingMeshes.push(mesh);
+  buildingMats.push({ mat, baseEmissive: tall ? 0.95 : 0.75 });
+
+  const rw = w * rand(0.3, 0.55), rd = d * rand(0.3, 0.55), rh = rand(1.2, 3);
+  const roof = new THREE.Mesh(buildingGeo, roofMat);
+  roof.scale.set(rw, rh, rd);
+  roof.position.set(cx + rand(-w * 0.15, w * 0.15), h + rh / 2, cz + rand(-d * 0.15, d * 0.15));
+  roof.castShadow = true; roof.receiveShadow = true;
+  scene.add(roof);
+
+  if (tall && Math.random() < 0.8) {
+    const ah = rand(4, 9);
+    const ant = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.4, ah, 6), antennaMat);
+    ant.position.set(cx, h + rh + ah / 2, cz);
+    ant.castShadow = true;
+    scene.add(ant);
+    const bl = new THREE.Mesh(new THREE.SphereGeometry(0.7, 8, 6), blinkMat);
+    bl.position.set(cx, h + rh + ah, cz);
+    scene.add(bl);
+  }
+
+  buildings.push({ minX: cx - w / 2, maxX: cx + w / 2, minZ: cz - d / 2, maxZ: cz + d / 2, top: h, cx, cz, tall });
+}
+
+const trunkMat = new THREE.MeshStandardMaterial({ color: 0x3a2a1c, roughness: 1 });
+const leafMat = new THREE.MeshStandardMaterial({ color: 0x1e4a2a, roughness: 1, emissive: 0x0a2010, emissiveIntensity: 0.4 });
+function addTree(x, z) {
+  const g = new THREE.Group();
+  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.45, 3, 6), trunkMat);
+  trunk.position.y = 1.5; trunk.castShadow = true;
+  const leaf = new THREE.Mesh(new THREE.ConeGeometry(2, 5, 8), leafMat);
+  leaf.position.y = 4.5; leaf.castShadow = true;
+  g.add(trunk, leaf);
+  g.position.set(x, 0, z);
+  scene.add(g);
+}
+
+function generateCity() {
+  for (let i = 0; i < GRID; i++) {
+    for (let j = 0; j < GRID; j++) {
+      const bx = -CITY + CELL / 2 + i * CELL;
+      const bz = -CITY + CELL / 2 + j * CELL;
+      // центральная стартовая площадь (2x2 квартала)
+      if (Math.abs(bx) < CELL && Math.abs(bz) < CELL) continue;
+
+      const roll = Math.random();
+      if (roll < 0.14) {
+        const n = 2 + Math.floor(Math.random() * 3);
+        for (let k = 0; k < n; k++) addTree(bx + rand(-6, 6), bz + rand(-6, 6));
+        continue;
+      }
+      if (roll < 0.55) {
+        const w = rand(6, CELL - ROAD - 1);
+        const d = rand(6, CELL - ROAD - 1);
+        const tall = Math.random() < 0.45;
+        addBuilding(bx, bz, w, d, tall ? rand(15, 20) : rand(6, 9), tall);
+      } else {
+        const q = (CELL - ROAD) / 4;
+        for (let a = 0; a < 2; a++) {
+          for (let b = 0; b < 2; b++) {
+            if (Math.random() < 0.2) continue;
+            const cxx = bx - q + a * 2 * q;
+            const czz = bz - q + b * 2 * q;
+            const w = q * rand(0.7, 1.5);
+            const d = q * rand(0.7, 1.5);
+            const tall = Math.random() < 0.35;
+            addBuilding(cxx, czz, w, d, tall ? rand(14, 19) : rand(5, 8), tall);
+          }
+        }
+      }
+    }
+  }
+}
+generateCity();
+
+function collidesCircle(x, z, r) {
+  for (let i = 0; i < buildings.length; i++) {
+    const b = buildings[i];
+    if (x > b.minX - r && x < b.maxX + r && z > b.minZ - r && z < b.maxZ + r) return true;
+  }
+  return false;
+}
+function pointBlocked(x, y, z) {
+  for (let i = 0; i < buildings.length; i++) {
+    const b = buildings[i];
+    if (x >= b.minX && x <= b.maxX && z >= b.minZ && z <= b.maxZ && y <= b.top) return true;
+  }
+  return false;
+}
+
+/* =====================================================================
+   ГОДЗИЛЛА
+   ===================================================================== */
+const skinMat  = new THREE.MeshStandardMaterial({ color: 0x2b4436, roughness: 0.9, metalness: 0.12 });
+const bellyMat = new THREE.MeshStandardMaterial({ color: 0x4e5f45, roughness: 0.95 });
+const spineMat = new THREE.MeshStandardMaterial({ color: 0x0b2740, emissive: 0x2ab6ff, emissiveIntensity: 1.0, roughness: 0.4, metalness: 0.3 });
+const eyeMat   = new THREE.MeshStandardMaterial({ color: 0xffcf33, emissive: 0xffaa00, emissiveIntensity: 2.4 });
+const clawMat  = new THREE.MeshStandardMaterial({ color: 0xd9d3c2, roughness: 0.5 });
+
+const godzilla = new THREE.Group();
+const bodyGroup = new THREE.Group();
+godzilla.add(bodyGroup);
+godzilla.scale.setScalar(1.0);
+scene.add(godzilla);
+
+const torso = new THREE.Mesh(new THREE.CapsuleGeometry(3.7, 7, 8, 18), skinMat);
+torso.rotation.x = Math.PI / 2;
+torso.position.set(0, 11.5, -0.5);
+torso.castShadow = true; torso.receiveShadow = true;
+bodyGroup.add(torso);
+
+const belly = new THREE.Mesh(new THREE.SphereGeometry(3.5, 16, 14), bellyMat);
+belly.position.set(0, 11, 2.2);
+belly.scale.set(0.95, 1.05, 0.7);
+belly.castShadow = true;
+bodyGroup.add(belly);
+
+const neck = new THREE.Mesh(new THREE.CapsuleGeometry(2.0, 3.0, 6, 14), skinMat);
+neck.position.set(0, 14.2, 3.6);
+neck.rotation.x = Math.PI / 2.4;
+neck.castShadow = true;
+bodyGroup.add(neck);
+
+const headGroup = new THREE.Group();
+headGroup.position.set(0, 16.2, 6.4);
+bodyGroup.add(headGroup);
+
+const skull = new THREE.Mesh(new THREE.BoxGeometry(3.4, 3.0, 4.2), skinMat);
+skull.castShadow = true;
+headGroup.add(skull);
+
+const snout = new THREE.Mesh(new THREE.BoxGeometry(2.5, 2.0, 3.2), skinMat);
+snout.position.set(0, -0.4, 3.0); snout.castShadow = true;
+headGroup.add(snout);
+
+const jaw = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.9, 3.0), skinMat);
+jaw.position.set(0, -1.7, 2.7); jaw.rotation.x = 0.25;
+headGroup.add(jaw);
+
+for (let i = -1; i <= 1; i++) {
+  const tooth = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.6, 5), clawMat);
+  tooth.position.set(i * 0.7, -1.3, 3.9); tooth.rotation.x = Math.PI;
+  headGroup.add(tooth);
+}
+for (const s of [-1, 1]) {
+  const eye = new THREE.Mesh(new THREE.SphereGeometry(0.42, 10, 8), eyeMat);
+  eye.position.set(s * 1.3, 0.7, 1.7);
+  headGroup.add(eye);
+}
+const nostril = new THREE.Mesh(new THREE.SphereGeometry(0.18, 6, 6), new THREE.MeshStandardMaterial({ color: 0x111111 }));
+nostril.position.set(0, 0.2, 4.5);
+headGroup.add(nostril);
+
+const muzzle = new THREE.Object3D();
+muzzle.position.set(0, -0.6, 4.6);
+headGroup.add(muzzle);
+
+for (let i = 0; i < 3; i++) {
+  const horn = new THREE.Mesh(new THREE.ConeGeometry(0.3, 1.4, 5), skinMat);
+  horn.position.set(0, 1.4, -0.8 - i * 0.9); horn.rotation.x = -0.5;
+  headGroup.add(horn);
+}
+
+function buildLeg(sign) {
+  const leg = new THREE.Group();
+  leg.position.set(sign * 3.1, 8.3, 0.6);
+  const thigh = new THREE.Mesh(new THREE.CapsuleGeometry(1.75, 3.2, 6, 12), skinMat);
+  thigh.position.y = -2.2; thigh.castShadow = true;
+  const shin = new THREE.Mesh(new THREE.CapsuleGeometry(1.35, 3.0, 6, 12), skinMat);
+  shin.position.set(0, -5.5, 0.5); shin.castShadow = true;
+  const foot = new THREE.Mesh(new THREE.BoxGeometry(3.4, 1.4, 5.4), skinMat);
+  foot.position.set(0, -7.6, 1.4); foot.castShadow = true;
+  for (let i = -1; i <= 1; i++) {
+    const claw = new THREE.Mesh(new THREE.ConeGeometry(0.3, 1.0, 5), clawMat);
+    claw.position.set(i * 1.0, -7.9, 4.0); claw.rotation.x = Math.PI / 2;
+    leg.add(claw);
+  }
+  leg.add(thigh, shin, foot);
+  bodyGroup.add(leg);
+  return leg;
+}
+const leftLeg = buildLeg(-1);
+const rightLeg = buildLeg(1);
+
+function buildArm(sign) {
+  const arm = new THREE.Group();
+  arm.position.set(sign * 3.9, 13.6, 2.2);
+  const upper = new THREE.Mesh(new THREE.CapsuleGeometry(1.0, 2.4, 6, 10), skinMat);
+  upper.position.y = -1.6; upper.castShadow = true;
+  const fore = new THREE.Mesh(new THREE.CapsuleGeometry(0.85, 2.0, 6, 10), skinMat);
+  fore.position.set(0, -4.0, 0.4); fore.castShadow = true;
+  arm.add(upper, fore);
+  bodyGroup.add(arm);
+  return arm;
+}
+const leftArm = buildArm(-1);
+const rightArm = buildArm(1);
+
+const tailGroup = new THREE.Group();
+tailGroup.position.set(0, 9.6, -5.5);
+bodyGroup.add(tailGroup);
+const tailSegments = [];
+const TAIL_SEG_COUNT = 16;
+{
+  let tz = 0, ty = 0, r = 3.0;
+  for (let i = 0; i < TAIL_SEG_COUNT; i++) {
+    const seg = new THREE.Mesh(new THREE.SphereGeometry(r, 12, 9), skinMat);
+    seg.userData.r = r;
+    tz -= r * 1.3; ty -= 0.32; r *= 0.9;
+    seg.position.set(0, ty, tz);
+    seg.scale.set(1, 0.92, 1.25);
+    seg.castShadow = true;
+    seg.userData.rest = seg.position.clone();
+    tailGroup.add(seg);
+    tailSegments.push(seg);
+  }
+}
+
+const spines = [];
+function addSpine(parent, x, y, z, size, tilt) {
+  const sp = new THREE.Mesh(new THREE.ConeGeometry(size * 0.45, size, 4), spineMat);
+  sp.position.set(x, y, z); sp.rotation.x = tilt;
+  parent.add(sp);
+  spines.push(sp);
+}
+for (let i = 0; i < 7; i++) addSpine(bodyGroup, 0, 14.9 - i * 0.25, 4.5 - i * 1.9, 2.6 - i * 0.15, -0.35);
+for (let i = 0; i < tailSegments.length; i++) {
+  const seg = tailSegments[i];
+  addSpine(seg, 0, seg.userData.r * 0.85 + 1.0, 0, Math.max(1.0, 2.4 - i * 0.15), -0.35);
+}
+
+/* ---------- Прицел ---------- */
+const reticle = new THREE.Group();
+{
+  const ring = new THREE.Mesh(new THREE.RingGeometry(2.6, 3.4, 32), new THREE.MeshBasicMaterial({ color: 0x7fe9ff, transparent: true, opacity: 0.95, side: THREE.DoubleSide, fog: false, depthTest: false }));
+  ring.rotation.x = -Math.PI / 2;
+  const dot = new THREE.Mesh(new THREE.CircleGeometry(0.9, 20), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.7, side: THREE.DoubleSide, fog: false, depthTest: false }));
+  dot.rotation.x = -Math.PI / 2;
+  reticle.add(ring, dot);
+  reticle.renderOrder = 999;
+}
+scene.add(reticle);
+
+/* ---------- Луч дыхания ---------- */
+const beamMat = new THREE.MeshBasicMaterial({ color: 0x8ef0ff, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
+const beamGlowMat = new THREE.MeshBasicMaterial({ color: 0x2a9fff, transparent: true, opacity: 0.4, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
+const beamGeo = new THREE.CylinderGeometry(1, 1, 1, 12, 1, true);
+const beam = new THREE.Mesh(beamGeo, beamMat);
+const beamGlow = new THREE.Mesh(beamGeo, beamGlowMat);
+beam.visible = false; beamGlow.visible = false;
+beam.frustumCulled = false; beamGlow.frustumCulled = false;
+scene.add(beam, beamGlow);
+
+const muzzleFlash = new THREE.Mesh(
+  new THREE.SphereGeometry(1.4, 12, 10),
+  new THREE.MeshBasicMaterial({ color: 0xbdf6ff, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })
+);
+muzzleFlash.visible = false;
+scene.add(muzzleFlash);
+
+/* =====================================================================
+   ЧАСТИЦЫ / ВСПЫШКИ / ВЗРЫВЫ
+   ===================================================================== */
+const PARTICLE_GEO = new THREE.SphereGeometry(1, 6, 6);
+const particlePool = [];
+const activeParticles = [];
+function getParticle() {
+  let p = particlePool.pop();
+  if (!p) p = { mesh: new THREE.Mesh(PARTICLE_GEO, new THREE.MeshBasicMaterial({ transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })) };
+  p.mesh.visible = true;
+  scene.add(p.mesh);
+  return p;
+}
+function spawnParticle(x, y, z, vx, vy, vz, color, size, life, gravity) {
+  if (activeParticles.length > 1100) return;
+  const p = getParticle();
+  p.mesh.position.set(x, y, z);
+  p.mesh.material.color.set(color);
+  p.mesh.scale.setScalar(size);
+  p.vx = vx; p.vy = vy; p.vz = vz;
+  p.life = life; p.maxLife = life; p.size = size; p.gravity = gravity || 0;
+  p.drag = 0.98;
+  activeParticles.push(p);
+}
+function updateParticles(dt) {
+  for (let i = activeParticles.length - 1; i >= 0; i--) {
+    const p = activeParticles[i];
+    p.life -= dt;
+    if (p.life <= 0) { p.mesh.visible = false; scene.remove(p.mesh); particlePool.push(p); activeParticles.splice(i, 1); continue; }
+    p.vy -= p.gravity * dt;
+    p.vx *= p.drag; p.vz *= p.drag;
+    p.mesh.position.x += p.vx * dt;
+    p.mesh.position.y += p.vy * dt;
+    p.mesh.position.z += p.vz * dt;
+    const k = p.life / p.maxLife;
+    p.mesh.scale.setScalar(p.size * (0.3 + 0.7 * k));
+    p.mesh.material.opacity = k;
+  }
+}
+
+const flashPool = [];
+const activeFlashes = [];
+for (let i = 0; i < 12; i++) flashPool.push(new THREE.PointLight(0xffaa55, 0, 120, 2));
+function flash(x, y, z, color, intensity, life) {
+  let l = flashPool.pop();
+  if (!l) return;
+  l.color.set(color); l.position.set(x, y, z); l.intensity = intensity;
+  scene.add(l);
+  activeFlashes.push({ light: l, life, maxLife: life, intensity });
+}
+function updateFlashes(dt) {
+  for (let i = activeFlashes.length - 1; i >= 0; i--) {
+    const f = activeFlashes[i];
+    f.life -= dt;
+    if (f.life <= 0) { scene.remove(f.light); f.light.intensity = 0; flashPool.push(f.light); activeFlashes.splice(i, 1); continue; }
+    f.light.intensity = f.intensity * (f.life / f.maxLife);
+  }
+}
+
+let camShake = 0;
+function explode(x, y, z, color, count, power, lightColor) {
+  for (let i = 0; i < count; i++) {
+    const dir = new THREE.Vector3().randomDirection();
+    const sp = rand(0.3, 1) * power;
+    spawnParticle(x, y, z, dir.x * sp, Math.abs(dir.y) * sp + rand(2, 8), dir.z * sp, color, rand(0.6, 1.8), rand(0.4, 1.1), 18);
+  }
+  for (let i = 0; i < count / 2; i++) {
+    const dir = new THREE.Vector3().randomDirection();
+    const sp = rand(6, 16);
+    spawnParticle(x, y, z, dir.x * sp, Math.abs(dir.y) * sp + 4, dir.z * sp, 0xffe08a, rand(0.25, 0.6), rand(0.3, 0.7), 22);
+  }
+  flash(x, y, z, lightColor || 0xffaa33, 90, 0.35);
+  for (let i = 0; i < count / 3; i++) {
+    const dir = new THREE.Vector3().randomDirection();
+    spawnParticle(x, y + 1, z, dir.x * 3, rand(2, 6), dir.z * 3, 0x333333, rand(1.5, 3), rand(0.8, 1.6), -2);
+  }
+}
+
+/* =====================================================================
+   ТАНКИ
+   ===================================================================== */
+const tanks = [];
+const helis = [];
+const enemyShots = [];
+
+const TANK_GEO = {
+  hull: new THREE.BoxGeometry(4, 1.6, 6.4),
+  track: new THREE.BoxGeometry(1.1, 1.3, 6.8),
+  turret: new THREE.BoxGeometry(2.6, 1.3, 3.2),
+  barrel: new THREE.CylinderGeometry(0.28, 0.34, 5, 8)
+};
+const tankBodyMat = new THREE.MeshStandardMaterial({ color: 0x3c4a2c, roughness: 0.85, metalness: 0.35 });
+const tankTrackMat = new THREE.MeshStandardMaterial({ color: 0x1a1a1a, roughness: 1 });
+const tankTurretMat = new THREE.MeshStandardMaterial({ color: 0x46542f, roughness: 0.8, metalness: 0.4 });
+
+function createTank() {
+  const g = new THREE.Group();
+  const hull = new THREE.Mesh(TANK_GEO.hull, tankBodyMat);
+  hull.position.y = 1.5; hull.castShadow = true; hull.receiveShadow = true;
+  const t1 = new THREE.Mesh(TANK_GEO.track, tankTrackMat);
+  t1.position.set(-2.1, 0.8, 0); t1.castShadow = true;
+  const t2 = new THREE.Mesh(TANK_GEO.track, tankTrackMat);
+  t2.position.set(2.1, 0.8, 0); t2.castShadow = true;
+  const turret = new THREE.Group();
+  turret.position.y = 2.6;
+  const tBody = new THREE.Mesh(TANK_GEO.turret, tankTurretMat);
+  tBody.castShadow = true;
+  const barrel = new THREE.Mesh(TANK_GEO.barrel, tankTurretMat);
+  barrel.rotation.x = Math.PI / 2; barrel.position.set(0, 0.1, 3.4); barrel.castShadow = true;
+  turret.add(tBody, barrel);
+  const muzzle = new THREE.Object3D(); muzzle.position.set(0, 0.1, 6); turret.add(muzzle);
+  g.add(hull, t1, t2, turret);
+  g.userData = { turret, muzzle, hp: 220, speed: rand(5, 8), shootTimer: rand(1.5, 3), dead: false, radius: 3.4 };
+  scene.add(g);
+  return g;
+}
+
+/* =====================================================================
+   ВЕРТОЛЁТЫ
+   ===================================================================== */
+const heliMat = new THREE.MeshStandardMaterial({ color: 0x556042, roughness: 0.6, metalness: 0.55 });
+const heliDarkMat = new THREE.MeshStandardMaterial({ color: 0x232a20, roughness: 0.7, metalness: 0.5 });
+const glassMat = new THREE.MeshStandardMaterial({ color: 0x0a2233, roughness: 0.15, metalness: 0.6, emissive: 0x0a3040, emissiveIntensity: 0.6 });
+const rotorMat = new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.5, metalness: 0.3 });
+const heliEngineMat = new THREE.MeshStandardMaterial({ color: 0x1a1208, emissive: 0xff7a1a, emissiveIntensity: 2.2 });
+
+function createHeli() {
+  const g = new THREE.Group();
+  const fus = new THREE.Mesh(new THREE.CapsuleGeometry(1.25, 3.4, 6, 14), heliMat);
+  fus.rotation.x = Math.PI / 2; fus.castShadow = true;
+  const cockpit = new THREE.Mesh(new THREE.SphereGeometry(1.3, 14, 12), glassMat);
+  cockpit.position.set(0, 0.1, 2.6); cockpit.scale.set(0.95, 1.0, 1.15); cockpit.castShadow = true;
+  const boom = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.6, 5.5, 8), heliMat);
+  boom.rotation.x = Math.PI / 2; boom.position.set(0, 0.2, -4.6); boom.castShadow = true;
+  const tailFin = new THREE.Mesh(new THREE.BoxGeometry(0.2, 2.2, 1.4), heliDarkMat);
+  tailFin.position.set(0, 1.0, -7.0); tailFin.castShadow = true;
+  const stab = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.16, 0.9), heliDarkMat);
+  stab.position.set(0, 0.3, -6.6); stab.castShadow = true;
+
+  const rotor = new THREE.Group();
+  rotor.position.set(0, 1.9, 0.3);
+  rotor.add(new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.4, 8), rotorMat));
+  for (let i = 0; i < 4; i++) {
+    const blade = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.06, 9), rotorMat);
+    blade.rotation.y = (i / 4) * Math.PI * 2;
+    blade.castShadow = true;
+    rotor.add(blade);
+  }
+  const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 1.2, 6), rotorMat);
+  mast.position.set(0, 1.3, 0.3);
+
+  const tailRotor = new THREE.Group();
+  tailRotor.position.set(0.5, 1.0, -7.0);
+  for (let i = 0; i < 3; i++) {
+    const blade = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.06, 2.6), rotorMat);
+    blade.rotation.x = (i / 3) * Math.PI * 2;
+    tailRotor.add(blade);
+  }
+  const tailHub = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.3, 8), rotorMat);
+  tailHub.rotation.z = Math.PI / 2;
+  tailRotor.add(tailHub);
+
+  const engL = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.35, 1.4, 8), heliEngineMat);
+  engL.rotation.x = Math.PI / 2; engL.position.set(-0.9, -0.3, -1.6);
+  const engR = engL.clone(); engR.position.x = 0.9;
+
+  for (const s of [-1, 1]) {
+    const skid = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 4.2, 6), heliDarkMat);
+    skid.rotation.x = Math.PI / 2; skid.position.set(s * 1.1, -1.6, 0.2);
+    g.add(skid);
+    for (const zz of [-1.3, 1.3]) {
+      const strut = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 1.2, 5), heliDarkMat);
+      strut.position.set(s * 0.9, -1.0, zz); strut.rotation.z = s * 0.5;
+      g.add(strut);
+    }
+  }
+
+  const muzzle = new THREE.Object3D(); muzzle.position.set(0, -0.5, 3.2);
+  g.add(fus, cockpit, boom, tailFin, stab, rotor, mast, tailRotor, engL, engR, muzzle);
+
+  g.userData = { rotor, tailRotor, muzzle, hp: 20, dead: false, radius: 3.5, angle: rand(0, TAU), radius: rand(22, 36), alt: AIR_Y + rand(-2, 3), fireCd: rand(0.6, 1.6), bob: rand(0, TAU) };
+  scene.add(g);
+  return g;
+}
+
+function spawnWave(n) {
+  setTheme(n === 1 ? 'day' : 'night');
+  const tankCount = Math.min(4 + n * 2, 16);
+  const heliCount = Math.min(2 + n, 9);
+  // все враги вылетают сверху экрана (со стороны -Z)
+  for (let i = 0; i < tankCount; i++) {
+    const x = rand(-CITY, CITY);
+    const t = createTank();
+    t.position.set(x, 0, -CITY - 8);
+    tanks.push(t);
+  }
+  for (let i = 0; i < heliCount; i++) {
+    const p = createHeli();
+    const x = rand(-CITY, CITY);
+    p.position.set(x, p.userData.alt, -CITY - 10);
+    helis.push(p);
+  }
+}
+
+/* =====================================================================
+   СНАРЯДЫ ВРАГОВ
+   ===================================================================== */
+const shotGeo = new THREE.SphereGeometry(0.55, 8, 6);
+const shotMatTank = new THREE.MeshBasicMaterial({ color: 0xffb347, fog: false });
+const shotMatHeli = new THREE.MeshBasicMaterial({ color: 0xff5a3c, fog: false });
+function spawnShot(from, target, speed, damage, mat) {
+  const m = new THREE.Mesh(shotGeo, mat);
+  m.position.copy(from);
+  const dir = target.clone().sub(from).normalize();
+  scene.add(m);
+  enemyShots.push({ mesh: m, vel: dir.multiplyScalar(speed), life: 4, damage });
+}
+
+/* =====================================================================
+   СОСТОЯНИЕ
+   ===================================================================== */
+const state = {
+  hp: 100, maxHp: 100, energy: 100, maxEnergy: 100,
+  wave: 1, tankKills: 0, heliKills: 0,
+  gameOver: false, firing: false, spineGlow: 1
+};
+let currentAngle = 0;
+let walkPhase = 0;
+let zoom = 1;
+
+/* ---------- Удар хвостом ---------- */
+const TAIL_DURATION = 0.55;    // длительность взмаха
+const TAIL_COOLDOWN = 1.0;     // перезарядка
+const TAIL_REACH = 46;         // дальность удара (хвост огибает здание и бьёт из-за угла)
+const TAIL_HALF_ARC = 1.7;     // половина угла замаха (рад)
+let tailSwing = { active: false, t: 0, dir: 1, cooldown: 0, hit: false };
+
+/* =====================================================================
+   ВВОД
+   ===================================================================== */
+const pointer = new THREE.Vector2(0, 0);
+const raycaster = new THREE.Raycaster();
+const groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+const hitPoint = new THREE.Vector3();
+const keys = {};
+let mouseLeft = false;
+
+function updatePointer(e) {
+  const r = canvas.getBoundingClientRect();
+  pointer.x = ((e.clientX - r.left) / r.width) * 2 - 1;
+  pointer.y = -((e.clientY - r.top) / r.height) * 2 + 1;
+}
+canvas.addEventListener('contextmenu', e => e.preventDefault());
+window.addEventListener('mousemove', updatePointer);
+canvas.addEventListener('mousedown', e => {
+  if (e.button !== 0 || state.gameOver) return;
+  if (e.shiftKey) { triggerTailSwing(); return; }   // Shift + ЛКМ — удар хвостом
+  mouseLeft = true;
+});
+window.addEventListener('mouseup', e => { if (e.button === 0) mouseLeft = false; });
+canvas.addEventListener('wheel', e => { e.preventDefault(); zoom = clamp(zoom + Math.sign(e.deltaY) * 0.08, 0.65, 1.7); }, { passive: false });
+
+function keyName(e) {
+  const map = { KeyW: 'w', KeyA: 'a', KeyS: 's', KeyD: 'd', ArrowUp: 'w', ArrowDown: 's', ArrowLeft: 'a', ArrowRight: 'd' };
+  return map[e.code] || (e.key ? e.key.toLowerCase() : '');
+}
+window.addEventListener('keydown', e => {
+  keys[keyName(e)] = true;
+  if (e.code.startsWith('Arrow')) e.preventDefault();
+  if (e.code === 'Space') { e.preventDefault(); triggerTailSwing(); }
+});
+window.addEventListener('keyup', e => { keys[keyName(e)] = false; });
+
+/* =====================================================================
+   ПРИЦЕЛ / АТАКА
+   ===================================================================== */
+const tmpAim = new THREE.Vector3();
+const tmpDir = new THREE.Vector3();
+const tmpMuz = new THREE.Vector3();
+const tmpMid = new THREE.Vector3();
+const tmpAxis = new THREE.Vector3();
+const tmpClosest = new THREE.Vector3();
+const projVec = new THREE.Vector3();
+
+function setBeam(a, b, radius) {
+  const mid = tmpMid.copy(a).add(b).multiplyScalar(0.5);
+  const len = a.distanceTo(b);
+  beam.position.copy(mid);
+  beam.scale.set(radius, Math.max(len, 0.001), radius);
+  beamGlow.position.copy(mid);
+  beamGlow.scale.set(radius * 2.4, Math.max(len, 0.001), radius * 2.4);
+  const dir = tmpAxis.subVectors(b, a).normalize();
+  const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
+  beam.quaternion.copy(q);
+  beamGlow.quaternion.copy(q);
+}
+
+function rayHitBuilding(origin, dir, maxDist) {
+  raycaster.set(origin, dir);
+  raycaster.far = maxDist;
+  const hits = raycaster.intersectObjects(buildingMeshes, false);
+  raycaster.far = Infinity;
+  return hits.length > 0 ? hits[0] : null;
+}
+
+/* ищем врага под курсором (по экранной проекции) — простое наведение */
+function targetUnderCursor() {
+  let best = null, bestD = 0.14;
+  for (const t of tanks) {
+    projVec.copy(t.position).setY(t.position.y + 1.5).project(camera);
+    const d = Math.hypot(projVec.x - pointer.x, projVec.y - pointer.y);
+    if (d < bestD) { bestD = d; best = { obj: t, air: false }; }
+  }
+  for (const p of helis) {
+    projVec.copy(p.position).project(camera);
+    const d = Math.hypot(projVec.x - pointer.x, projVec.y - pointer.y);
+    if (d < bestD) { bestD = d; best = { obj: p, air: true }; }
+  }
+  return best;
+}
+
+/* точка прицела: цель под курсором либо земля */
+const aim = { point: new THREE.Vector3(), air: false, target: null };
+function computeAim() {
+  const t = targetUnderCursor();
+  if (t) {
+    aim.target = t.obj;
+    aim.air = t.air;
+    aim.point.copy(t.obj.position);
+    if (!t.air) aim.point.y += 1.5;
+    return;
+  }
+  aim.target = null;
+  raycaster.setFromCamera(pointer, camera);
+  if (raycaster.ray.intersectPlane(groundPlane, hitPoint)) {
+    aim.point.copy(hitPoint).setY(1.5);
+  } else {
+    aim.point.copy(raycaster.ray.origin).addScaledVector(raycaster.ray.direction, 60).setY(1.5);
+  }
+  aim.air = false;
+}
+
+function fire(dt) {
+  const wantYaw = Math.atan2(aim.point.x - godzilla.position.x, aim.point.z - godzilla.position.z);
+  currentAngle = angleLerp(currentAngle, wantYaw, 1 - Math.exp(-dt * 8));
+
+  muzzle.getWorldPosition(tmpMuz);
+  tmpDir.copy(aim.point).sub(tmpMuz).normalize();
+
+  const maxRange = aim.air ? MAX_RANGE_HIGH : MAX_RANGE_LOW;
+  const hit = rayHitBuilding(tmpMuz, tmpDir, maxRange);
+  const dist = hit ? hit.distance : maxRange;
+  const end = tmpAim.copy(tmpDir).multiplyScalar(dist).add(tmpMuz);
+
+  muzzle.getWorldPosition(tmpMuz);
+  setBeam(tmpMuz, end, aim.air ? 1.1 : 0.9);
+  beam.visible = true; beamGlow.visible = true;
+
+  muzzleFlash.visible = true;
+  muzzleFlash.position.copy(tmpMuz);
+  muzzleFlash.scale.setScalar(rand(0.9, 1.4));
+  muzzleFlash.material.opacity = rand(0.6, 1);
+  muzzleFlash.material.color.set(aim.air ? 0xbdf6ff : 0xffb060);
+
+  // урон по всем врагам вдоль луча
+  for (let i = tanks.length - 1; i >= 0; i--) {
+    const t = tanks[i];
+    const tp = t.position;
+    const rel = new THREE.Vector3(tp.x - tmpMuz.x, tp.y + 1.5 - tmpMuz.y, tp.z - tmpMuz.z);
+    const proj = clamp(rel.dot(tmpDir), 0, dist);
+    const closest = tmpClosest.copy(tmpDir).multiplyScalar(proj).add(tmpMuz);
+    if (Math.hypot(closest.x - tp.x, closest.y - (tp.y + 1.5), closest.z - tp.z) < 6 && proj < dist + 2) {
+      t.userData.hp -= BREATH_DPS * TANK_BREATH_MULT * dt;
+      if (Math.random() < 0.3) spawnParticle(tp.x, tp.y + 2, tp.z, rand(-4, 4), rand(2, 8), rand(-4, 4), 0xffcc55, rand(0.5, 1.2), 0.4, 10);
+      if (t.userData.hp <= 0) killTank(i);
+    }
+  }
+  for (let i = helis.length - 1; i >= 0; i--) {
+    const p = helis[i];
+    const pp = p.position;
+    const rel = new THREE.Vector3(pp.x - tmpMuz.x, pp.y - tmpMuz.y, pp.z - tmpMuz.z);
+    const proj = clamp(rel.dot(tmpDir), 0, dist);
+    const closest = tmpClosest.copy(tmpDir).multiplyScalar(proj).add(tmpMuz);
+    if (closest.distanceTo(pp) < 6.5) {
+      p.userData.hp -= BREATH_DPS * dt * 0.9;
+      if (Math.random() < 0.3) spawnParticle(pp.x, pp.y, pp.z, rand(-4, 4), rand(-2, 6), rand(-4, 4), 0x9ef0ff, rand(0.5, 1.2), 0.4, 6);
+      if (p.userData.hp <= 0) killHeli(i);
+    }
+  }
+
+  // частицы пламени вдоль луча
+  for (let k = 0; k < 5; k++) {
+    const s = Math.random();
+    spawnParticle(
+      lerp(tmpMuz.x, end.x, s) + rand(-1.5, 1.5),
+      lerp(tmpMuz.y, end.y, s) + rand(-1.5, 1.5),
+      lerp(tmpMuz.z, end.z, s) + rand(-1.5, 1.5),
+      tmpDir.x * 6 + rand(-6, 6), tmpDir.y * 6 + rand(0, 6), tmpDir.z * 6 + rand(-6, 6),
+      aim.air ? 0x9ef0ff : (Math.random() < 0.5 ? 0x8ef0ff : 0xffa030),
+      rand(0.7, 1.6), rand(0.25, 0.5), 2);
+  }
+  if (hit && Math.random() < 0.3) {
+    spawnParticle(end.x, end.y, end.z, rand(-8, 8), rand(4, 14), rand(-8, 8), 0xffe08a, 1.2, 0.5, 18);
+    flash(end.x, end.y, end.z, aim.air ? 0x66ccff : 0xffaa44, 40, 0.2);
+  }
+}
+
+function killTank(i, stomped) {
+  const t = tanks[i];
+  const p = t.position;
+  explode(p.x, 2, p.z, stomped ? 0xffcc66 : 0xff7a1a, stomped ? 30 : 22, stomped ? 16 : 14, 0xffaa33);
+  if (stomped) camShake = Math.max(camShake, 0.7);
+  scene.remove(t);
+  tanks.splice(i, 1);
+  state.tankKills++;
+}
+function killHeli(i) {
+  const p = helis[i];
+  explode(p.position.x, p.position.y, p.position.z, 0xff5a3c, 26, 16, 0xff6633);
+  scene.remove(p);
+  helis.splice(i, 1);
+  state.heliKills++;
+}
+
+function checkStomp() {
+  const gx = godzilla.position.x, gz = godzilla.position.z;
+  for (let i = tanks.length - 1; i >= 0; i--) {
+    const t = tanks[i];
+    const dx = t.position.x - gx, dz = t.position.z - gz;
+    if (dx * dx + dz * dz < STOMP_RADIUS * STOMP_RADIUS) killTank(i, true);
+  }
+}
+
+/* ---------- Удар хвостом ---------- */
+function triggerTailSwing() {
+  if (state.gameOver || tailSwing.active || tailSwing.cooldown > 0) return;
+  // замах в сторону мыши (относительно Годзиллы)
+  let side = 1;
+  raycaster.setFromCamera(pointer, camera);
+  if (raycaster.ray.intersectPlane(groundPlane, hitPoint)) {
+    const ang = Math.atan2(hitPoint.x - godzilla.position.x, hitPoint.z - godzilla.position.z);
+    const rel = ((ang - currentAngle + Math.PI) % TAU) - Math.PI;
+    side = rel >= 0 ? 1 : -1;
+  }
+  tailSwing.active = true;
+  tailSwing.t = 0;
+  tailSwing.dir = side;
+  tailSwing.hit = false;
+  camShake = Math.max(camShake, 0.4);
+}
+
+function pointBlockedXZ(x, z, y) {
+  for (let i = 0; i < buildings.length; i++) {
+    const b = buildings[i];
+    if (x >= b.minX && x <= b.maxX && z >= b.minZ && z <= b.maxZ && y <= b.top) return true;
+  }
+  return false;
+}
+
+function tailStrike() {
+  const gx = godzilla.position.x, gz = godzilla.position.z;
+  const gy = godzilla.position.y + 9;
+  // удар идёт широкой дугой сзади-сбоку от Годзиллы
+  const center = currentAngle + Math.PI + tailSwing.dir * 0.7;
+  // сносим все танки, попавшие в дугу хвоста (учитываем огибание зданий — без блокировки)
+  for (let i = tanks.length - 1; i >= 0; i--) {
+    const t = tanks[i];
+    const dx = t.position.x - gx, dz = t.position.z - gz;
+    const d = Math.hypot(dx, dz);
+    if (d > TAIL_REACH + 4 || d < 1) continue;
+    let rel = Math.atan2(dx, dz) - center;
+    rel = ((rel + Math.PI) % TAU + TAU) % TAU - Math.PI;
+    if (Math.abs(rel) < TAIL_HALF_ARC) killTank(i, true);
+  }
+  // пыль/искры вдоль дуги
+  for (let k = 0; k < 18; k++) {
+    const a = center + rand(-TAIL_HALF_ARC, TAIL_HALF_ARC);
+    const r = rand(8, TAIL_REACH);
+    const px = gx + Math.sin(a) * r, pz = gz + Math.cos(a) * r;
+    if (pointBlockedXZ(px, pz, gy)) continue;
+    spawnParticle(px, 1.5, pz, rand(-6, 6), rand(3, 10), rand(-6, 6), 0xcfe0d0, rand(0.6, 1.4), rand(0.3, 0.7), 12);
+  }
+  const fx = gx + Math.sin(center) * (TAIL_REACH * 0.5);
+  const fz = gz + Math.cos(center) * (TAIL_REACH * 0.5);
+  flash(fx, gy, fz, 0x9ef0ff, 55, 0.28);
+  camShake = Math.max(camShake, 0.8);
+}
+
+function updateTailSwing(dt) {
+  if (tailSwing.cooldown > 0) tailSwing.cooldown -= dt;
+  const segs = tailSegments;
+  const n = segs.length;
+
+  if (tailSwing.active) {
+    tailSwing.t += dt / TAIL_DURATION;
+    if (tailSwing.t >= 1) { tailSwing.active = false; tailSwing.cooldown = TAIL_COOLDOWN; tailSwing.t = 0; }
+    const p = clamp(tailSwing.t, 0, 1);
+    // профиль взмаха: разгон → удар → возврат
+    const swingAmt = p < 0.3 ? p / 0.3 : (p > 0.7 ? (1 - p) / 0.3 : 1);
+    const dir = tailSwing.dir;
+
+    // тело слегка доворачивается в сторону удара
+    godzilla.rotation.y = currentAngle + dir * 0.22 * swingAmt;
+
+    // корень хвоста уходит вбок
+    tailGroup.rotation.y = dir * 0.9 * swingAmt;
+    tailGroup.rotation.x = 0;
+
+    for (let i = 0; i < n; i++) {
+      const k = i / (n - 1);
+      const rest = segs[i].userData.rest;
+      const arc = Math.sin(k * Math.PI);        // максимум изгиба в середине хвоста — «огибает» здание
+      segs[i].position.x = rest.x + dir * arc * 5.0 * swingAmt;
+      segs[i].position.z = rest.z * (1 - k * 0.28 * swingAmt);
+      segs[i].position.y = rest.y + arc * 3.0 * swingAmt;
+    }
+
+    if (!tailSwing.hit && p > 0.32) { tailSwing.hit = true; tailStrike(); }
+  } else {
+    // покой: лёгкое покачивание
+    const sway = Math.sin(walkPhase * 0.5 + performance.now() * 0.0006) * 0.14;
+    tailGroup.rotation.y = lerp(tailGroup.rotation.y, sway, 1 - Math.exp(-dt * 6));
+    tailGroup.rotation.x = lerp(tailGroup.rotation.x, Math.sin(performance.now() * 0.0009) * 0.08, 1 - Math.exp(-dt * 6));
+    for (let i = 0; i < n; i++) {
+      const rest = segs[i].userData.rest;
+      const w = Math.sin(performance.now() * 0.002 + i * 0.5) * 0.12 * i * 0.5;
+      segs[i].position.x = lerp(segs[i].position.x, rest.x + w, 1 - Math.exp(-dt * 8));
+      segs[i].position.y = lerp(segs[i].position.y, rest.y, 1 - Math.exp(-dt * 8));
+      segs[i].position.z = lerp(segs[i].position.z, rest.z, 1 - Math.exp(-dt * 8));
+    }
+  }
+
+  const ready = !tailSwing.active && tailSwing.cooldown <= 0;
+  tailBtn.classList.toggle('ready', ready);
+}
+
+/* =====================================================================
+   ОБНОВЛЕНИЕ ВРАГОВ
+   ===================================================================== */
+const gCenter = new THREE.Vector3();
+
+function updateTanks(dt) {
+  godzilla.getWorldPosition(gCenter);
+  for (const t of tanks) {
+    const ud = t.userData;
+    const toT = new THREE.Vector3(gCenter.x - t.position.x, 0, gCenter.z - t.position.z);
+    const dist = toT.length();
+    toT.normalize();
+
+    let moveDir = toT.clone();
+    const step = ud.speed * dt;
+    if (collidesCircle(t.position.x + moveDir.x * step, t.position.z + moveDir.z * step, ud.radius)) {
+      const left = new THREE.Vector3(toT.z, 0, -toT.x);
+      const right = new THREE.Vector3(-toT.z, 0, toT.x);
+      if (!collidesCircle(t.position.x + left.x * step, t.position.z + left.z * step, ud.radius)) moveDir = left;
+      else if (!collidesCircle(t.position.x + right.x * step, t.position.z + right.z * step, ud.radius)) moveDir = right;
+      else moveDir.set(0, 0, 0);
+    }
+    if (dist > 22) { t.position.x += moveDir.x * step; t.position.z += moveDir.z * step; }
+    t.rotation.y = angleLerp(t.rotation.y, Math.atan2(toT.x, toT.z), 1 - Math.exp(-dt * 4));
+
+    const worldAngle = Math.atan2(gCenter.x - t.position.x, gCenter.z - t.position.z);
+    ud.turret.rotation.y = angleLerp(ud.turret.rotation.y, worldAngle - t.rotation.y, 1 - Math.exp(-dt * 5));
+
+    ud.shootTimer -= dt;
+    if (ud.shootTimer <= 0 && dist < 80) {
+      const muzzlePos = new THREE.Vector3();
+      ud.muzzle.getWorldPosition(muzzlePos);
+      const aimPt = new THREE.Vector3(gCenter.x, TANK_AIM_Y, gCenter.z);
+      const dir = aimPt.clone().sub(muzzlePos).normalize();
+      const hit = rayHitBuilding(muzzlePos, dir, muzzlePos.distanceTo(aimPt));
+      if (!hit) {
+        spawnShot(muzzlePos, aimPt, 55, 6, shotMatTank);
+        flash(muzzlePos.x, muzzlePos.y, muzzlePos.z, 0xffaa33, 25, 0.12);
+        ud.shootTimer = rand(2.2, 3.8);
+      } else {
+        ud.shootTimer = 0.8;
+      }
+    }
+  }
+}
+
+function updateHelis(dt) {
+  godzilla.getWorldPosition(gCenter);
+  const headPos = new THREE.Vector3();
+  headGroup.getWorldPosition(headPos);
+
+  for (const p of helis) {
+    const ud = p.userData;
+    ud.angle += 0.3 * dt;
+    ud.bob += dt * 3;
+
+    const tx = gCenter.x + Math.cos(ud.angle) * ud.radius;
+    const tz = gCenter.z + Math.sin(ud.angle) * ud.radius;
+    let goalX = tx, goalZ = tz;
+    if (pointBlocked(goalX, ud.alt, goalZ)) {
+      goalX = gCenter.x + Math.cos(ud.angle) * (ud.radius + 14);
+      goalZ = gCenter.z + Math.sin(ud.angle) * (ud.radius + 14);
+    }
+    p.position.x = lerp(p.position.x, goalX, 1 - Math.exp(-dt * 2));
+    p.position.z = lerp(p.position.z, goalZ, 1 - Math.exp(-dt * 2));
+    p.position.y = lerp(p.position.y, ud.alt + Math.sin(ud.bob) * 1.2, 1 - Math.exp(-dt * 2));
+
+    const yaw = Math.atan2(gCenter.x - p.position.x, gCenter.z - p.position.z);
+    p.rotation.y = angleLerp(p.rotation.y, yaw, 1 - Math.exp(-dt * 3));
+    p.rotation.z = lerp(p.rotation.z, -0.12, 1 - Math.exp(-dt * 3));
+
+    ud.rotor.rotation.y += dt * 26;
+    ud.tailRotor.rotation.x += dt * 34;
+
+    ud.fireCd -= dt;
+    if (ud.fireCd <= 0) {
+      const muzzlePos = new THREE.Vector3();
+      ud.muzzle.getWorldPosition(muzzlePos);
+      const aimPt = headPos.clone();
+      const dist = muzzlePos.distanceTo(aimPt);
+      const dir = aimPt.clone().sub(muzzlePos).normalize();
+      const hit = rayHitBuilding(muzzlePos, dir, dist);
+      if (!hit) {
+        spawnShot(muzzlePos, aimPt, 60, 7, shotMatHeli);
+        flash(muzzlePos.x, muzzlePos.y, muzzlePos.z, 0xff5a3c, 28, 0.12);
+        ud.fireCd = rand(0.9, 1.8);
+      } else {
+        ud.fireCd = 0.5;
+      }
+    }
+  }
+}
+
+function updateEnemyShots(dt) {
+  godzilla.getWorldPosition(gCenter);
+  for (let i = enemyShots.length - 1; i >= 0; i--) {
+    const s = enemyShots[i];
+    s.life -= dt;
+    const p = s.mesh.position;
+    p.x += s.vel.x * dt; p.y += s.vel.y * dt; p.z += s.vel.z * dt;
+    let remove = false;
+
+    const dx = p.x - gCenter.x, dy = p.y - (gCenter.y + 10), dz = p.z - gCenter.z;
+    if (Math.hypot(dx, dy, dz) < G_RADIUS + 2) {
+      damageGodzilla(s.damage);
+      explode(p.x, p.y, p.z, 0xff8844, 10, 8, 0xff6633);
+      remove = true;
+    } else if (pointBlocked(p.x, p.y, p.z)) {
+      explode(p.x, p.y, p.z, 0xffaa44, 12, 9, 0xffaa33);
+      remove = true;
+    } else if (p.y < 0) {
+      explode(p.x, 0, p.z, 0xffaa44, 10, 8, 0xffaa33);
+      remove = true;
+    }
+    if (s.life <= 0) remove = true;
+    if (remove) { scene.remove(s.mesh); enemyShots.splice(i, 1); }
+  }
+}
+
+const dmgFlash = document.getElementById('damageFlash');
+function damageGodzilla(amount) {
+  if (state.gameOver) return;
+  state.hp = Math.max(0, state.hp - amount);
+  camShake = Math.max(camShake, 0.35);
+  dmgFlash.style.opacity = '0.85';
+  setTimeout(() => { dmgFlash.style.opacity = '0'; }, 90);
+  if (state.hp <= 0) gameOver();
+}
+
+/* =====================================================================
+   ГОДЗИЛЛА — ОБНОВЛЕНИЕ
+   ===================================================================== */
+function updateGodzilla(dt) {
+  // движение строго по экрану: W/↑ = вверх(-Z), S/↓ = вниз(+Z), A/← = влево(-X), D/→ = вправо(+X)
+  const ix = (keys['d'] ? 1 : 0) - (keys['a'] ? 1 : 0);
+  const iz = (keys['s'] ? 1 : 0) - (keys['w'] ? 1 : 0);
+  const moving = (ix !== 0 || iz !== 0) && !state.gameOver;
+
+  if (moving) {
+    const len = Math.hypot(ix, iz);
+    const mvX = ix / len, mvZ = iz / len;
+    const step = G_SPEED * dt;
+    let px = godzilla.position.x, pz = godzilla.position.z;
+    const cx = px + mvX * step, cz = pz + mvZ * step;
+    if (!collidesCircle(cx, pz, G_RADIUS)) px = cx;
+    if (!collidesCircle(px, cz, G_RADIUS)) pz = cz;
+    godzilla.position.x = clamp(px, -CITY - 6, CITY + 6);
+    godzilla.position.z = clamp(pz, -CITY - 6, CITY + 6);
+    walkPhase += dt * 8;
+    if (!state.firing) currentAngle = angleLerp(currentAngle, Math.atan2(mvX, mvZ), 1 - Math.exp(-dt * 8));
+  }
+
+  // прицел каждый кадр
+  computeAim();
+
+  // огонь
+  const wantFire = mouseLeft && state.energy > 0 && !state.gameOver;
+  state.firing = wantFire;
+  beam.visible = false; beamGlow.visible = false; muzzleFlash.visible = false;
+  if (wantFire) {
+    fire(dt);
+    state.energy = Math.max(0, state.energy - ENERGY_DRAIN * dt);
+  } else {
+    state.energy = Math.min(state.maxEnergy, state.energy + ENERGY_REGEN * dt);
+  }
+
+  godzilla.rotation.y = currentAngle;
+  const targetTilt = wantFire ? (aim.air ? -0.72 : 0.22) : 0;
+  headGroup.rotation.x = lerp(headGroup.rotation.x, targetTilt, 1 - Math.exp(-dt * 6));
+
+  // ходьба
+  const targetSwing = moving ? 0.55 : 0.0;
+  const swing = Math.sin(walkPhase) * targetSwing;
+  leftLeg.rotation.x = swing;
+  rightLeg.rotation.x = -swing;
+  leftArm.rotation.x = -swing * 0.5;
+  rightArm.rotation.x = swing * 0.5;
+
+  const bob = moving ? Math.abs(Math.sin(walkPhase)) * 0.6 : Math.sin(performance.now() * 0.0016) * 0.25;
+  bodyGroup.position.y = bob;
+  bodyGroup.rotation.z = Math.sin(walkPhase) * (moving ? 0.05 : 0.01);
+
+  // хвост: покой или удар
+  updateTailSwing(dt);
+
+  // шипы
+  const targetGlow = wantFire ? 3.4 : 1.0;
+  state.spineGlow = lerp(state.spineGlow, targetGlow, 1 - Math.exp(-dt * 8));
+  const flick = state.spineGlow * (0.9 + Math.sin(performance.now() * 0.02) * 0.1);
+  for (const sp of spines) sp.material.emissiveIntensity = flick;
+
+  // прицел
+  reticle.position.set(aim.point.x, aim.point.y + 0.2, aim.point.z);
+  const lockColor = aim.target ? (aim.air ? 0x35d6ff : 0xff5a3c) : 0x7fe9ff;
+  reticle.children[0].material.color.set(lockColor);
+  reticle.children[1].material.color.set(lockColor);
+  const pulse = (aim.target ? 1.25 : 1) + Math.sin(performance.now() * 0.006) * 0.1;
+  reticle.scale.set(pulse, pulse, 1);
+}
+
+/* =====================================================================
+   КАМЕРА — почти сверху, виден весь город
+   ===================================================================== */
+const desiredCam = new THREE.Vector3();
+const desiredLook = new THREE.Vector3();
+const smoothLook = new THREE.Vector3(0, 8, 0);
+function updateCamera(dt) {
+  const dist = 58 * zoom;
+  const height = 108 * zoom;
+  desiredCam.set(godzilla.position.x, godzilla.position.y + height, godzilla.position.z + dist);
+  desiredLook.set(godzilla.position.x, 6, godzilla.position.z);
+  const t = 1 - Math.exp(-dt * 4);
+  camera.position.lerp(desiredCam, t);
+  smoothLook.lerp(desiredLook, 1 - Math.exp(-dt * 6));
+  camera.lookAt(smoothLook);
+  if (camShake > 0.001) {
+    camera.position.x += rand(-1, 1) * camShake;
+    camera.position.y += rand(-1, 1) * camShake;
+    camera.position.z += rand(-1, 1) * camShake;
+    camShake *= Math.pow(0.001, dt);
+  }
+}
+
+/* =====================================================================
+   HUD
+   ===================================================================== */
+const hpFill = document.getElementById('hpFill');
+const energyFill = document.getElementById('energyFill');
+const hpText = document.getElementById('hpText');
+const energyText = document.getElementById('energyText');
+const waveNumEl = document.getElementById('waveNum');
+const tankKillsEl = document.getElementById('tankKills');
+const heliKillsEl = document.getElementById('heliKills');
+const enemyLeftEl = document.getElementById('enemyLeft');
+const tailBtn = document.getElementById('tailBtn');
+
+function updateHUD() {
+  hpFill.style.width = (state.hp / state.maxHp) * 100 + '%';
+  hpText.textContent = Math.ceil(state.hp) + ' / ' + state.maxHp;
+  const enPct = (state.energy / state.maxEnergy) * 100;
+  energyFill.style.width = enPct + '%';
+  energyText.textContent = Math.round(enPct) + '%';
+  waveNumEl.textContent = state.wave;
+  tankKillsEl.textContent = state.tankKills;
+  heliKillsEl.textContent = state.heliKills;
+  enemyLeftEl.textContent = tanks.length + helis.length;
+}
+
+/* =====================================================================
+   GAME OVER / RESTART
+   ===================================================================== */
+const overlay = document.getElementById('overlay');
+const finalWave = document.getElementById('finalWave');
+const finalKills = document.getElementById('finalKills');
+const restartBtn = document.getElementById('restart');
+
+function gameOver() {
+  state.gameOver = true;
+  state.firing = false;
+  beam.visible = false; beamGlow.visible = false; muzzleFlash.visible = false;
+  reticle.visible = false;
+  finalWave.textContent = state.wave;
+  finalKills.textContent = state.tankKills + state.heliKills;
+  overlay.classList.add('show');
+}
+
+function clearEnemies() {
+  for (const t of tanks) scene.remove(t);
+  for (const p of helis) scene.remove(p);
+  for (const s of enemyShots) scene.remove(s.mesh);
+  tanks.length = 0; helis.length = 0; enemyShots.length = 0;
+  for (const p of activeParticles) { p.mesh.visible = false; scene.remove(p.mesh); particlePool.push(p); }
+  activeParticles.length = 0;
+  for (const f of activeFlashes) { scene.remove(f.light); flashPool.push(f.light); }
+  activeFlashes.length = 0;
+}
+
+function restartGame() {
+  overlay.classList.remove('show');
+  clearEnemies();
+  state.hp = state.maxHp; state.energy = state.maxEnergy;
+  state.wave = 1; state.tankKills = 0; state.heliKills = 0;
+  state.gameOver = false; state.spineGlow = 1;
+  godzilla.position.set(0, 0, 0);
+  currentAngle = 0; godzilla.rotation.y = 0;
+  reticle.visible = true;
+  camera.position.set(0, 108, 58);
+  smoothLook.set(0, 6, 0);
+  spawnWave(1);
+}
+restartBtn.addEventListener('click', restartGame);
+
+/* =====================================================================
+   ВОЛНЫ
+   ===================================================================== */
+let waveClearing = false;
+function checkWave() {
+  if (state.gameOver) return;
+  if (tanks.length === 0 && helis.length === 0 && !waveClearing) {
+    waveClearing = true;
+    setTimeout(() => {
+      if (state.gameOver) return;
+      state.wave++;
+      spawnWave(state.wave);
+      waveClearing = false;
+    }, 2000);
+  }
+}
+
+/* =====================================================================
+   RESIZE
+   ===================================================================== */
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+/* =====================================================================
+   ГЛАВНЫЙ ЦИКЛ
+   ===================================================================== */
+const clock = new THREE.Clock();
+function animate() {
+  requestAnimationFrame(animate);
+  let dt = clock.getDelta();
+  dt = Math.min(dt, 0.05);
+
+  if (!state.gameOver) {
+    updateGodzilla(dt);
+    updateTanks(dt);
+    updateHelis(dt);
+    updateEnemyShots(dt);
+    checkStomp();
+    checkWave();
+  } else {
+    bodyGroup.position.y = Math.sin(performance.now() * 0.0016) * 0.25;
+  }
+
+  updateParticles(dt);
+  updateFlashes(dt);
+  updateCamera(dt);
+  updateHUD();
+
+  sun.target.position.copy(godzilla.position);
+  sun.position.set(godzilla.position.x + 90, 160, godzilla.position.z + 60);
+
+  renderer.render(scene, camera);
+}
+
+/* старт */
+camera.position.set(0, 108, 58);
+spawnWave(1);
+animate();
+</script>
+</body>
+</html>
